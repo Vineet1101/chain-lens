@@ -1,7 +1,12 @@
+use bitcoin::consensus::{self, Decodable};
+use bitcoin::hashes::Hash;
+use std::io::Cursor;
+
 use crate::types::{ParsedInput, ParsedOutput, ParsedTx};
 
 /// Read a Bitcoin CompactSize (varint) from bytes at offset.
 /// Returns (value, new_offset).
+/// Kept for block-level parsing (undo data, block framing).
 pub fn read_varint(data: &[u8], offset: usize) -> Result<(u64, usize), String> {
     if offset >= data.len() {
         return Err("Unexpected end of data reading varint".to_string());
@@ -47,175 +52,49 @@ pub fn read_varint(data: &[u8], offset: usize) -> Result<(u64, usize), String> {
     }
 }
 
-fn read_u32_le(data: &[u8], offset: usize) -> Result<(u32, usize), String> {
-    if offset + 4 > data.len() {
-        return Err("Unexpected end of data reading u32".to_string());
-    }
-    let val = u32::from_le_bytes([
-        data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-    ]);
-    Ok((val, offset + 4))
-}
-
-fn read_i32_le(data: &[u8], offset: usize) -> Result<(i32, usize), String> {
-    if offset + 4 > data.len() {
-        return Err("Unexpected end of data reading i32".to_string());
-    }
-    let val = i32::from_le_bytes([
-        data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-    ]);
-    Ok((val, offset + 4))
-}
-
-fn read_u64_le(data: &[u8], offset: usize) -> Result<(u64, usize), String> {
-    if offset + 8 > data.len() {
-        return Err("Unexpected end of data reading u64".to_string());
-    }
-    let val = u64::from_le_bytes([
-        data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-        data[offset + 4],
-        data[offset + 5],
-        data[offset + 6],
-        data[offset + 7],
-    ]);
-    Ok((val, offset + 8))
-}
-
-fn read_bytes(data: &[u8], offset: usize, len: usize) -> Result<(Vec<u8>, usize), String> {
-    if offset + len > data.len() {
-        return Err(format!(
-            "Unexpected end of data reading {} bytes at offset {}",
-            len, offset
-        ));
-    }
-    Ok((data[offset..offset + len].to_vec(), offset + len))
-}
-
-/// Parse a raw Bitcoin transaction from bytes.
+/// Parse a raw Bitcoin transaction from bytes using rust-bitcoin.
 pub fn parse_transaction(raw_bytes: &[u8]) -> Result<ParsedTx, String> {
-    if raw_bytes.len() < 10 {
-        return Err("Transaction too short".to_string());
-    }
+    let tx: bitcoin::Transaction = consensus::deserialize(raw_bytes)
+        .map_err(|e| format!("Failed to parse transaction: {}", e))?;
 
-    let mut offset = 0;
+    btc_tx_to_parsed(&tx, raw_bytes)
+}
 
-    // Version (4 bytes)
-    let (version, new_offset) = read_i32_le(raw_bytes, offset)?;
-    offset = new_offset;
+/// Convert a bitcoin::Transaction into our internal ParsedTx format.
+/// `raw_bytes` must be the exact consensus-encoded bytes of the transaction.
+pub fn btc_tx_to_parsed(tx: &bitcoin::Transaction, raw_bytes: &[u8]) -> Result<ParsedTx, String> {
+    let is_segwit = tx.input.iter().any(|inp| !inp.witness.is_empty());
 
-    // Check for SegWit marker + flag
-    let is_segwit = offset + 2 <= raw_bytes.len()
-        && raw_bytes[offset] == 0x00
-        && raw_bytes[offset + 1] == 0x01;
-
-    if is_segwit {
-        offset += 2; // skip marker + flag
-    }
-
-    // Input count
-    let (input_count, new_offset) = read_varint(raw_bytes, offset)?;
-    offset = new_offset;
-
-    // Parse inputs
-    let mut inputs = Vec::with_capacity(input_count as usize);
-    for _ in 0..input_count {
-        let (txid_bytes, new_offset) = read_bytes(raw_bytes, offset, 32)?;
-        offset = new_offset;
-
-        let mut txid = [0u8; 32];
-        txid.copy_from_slice(&txid_bytes);
-
-        let (vout, new_offset) = read_u32_le(raw_bytes, offset)?;
-        offset = new_offset;
-
-        let (script_len, new_offset) = read_varint(raw_bytes, offset)?;
-        offset = new_offset;
-
-        let (script_sig, new_offset) = read_bytes(raw_bytes, offset, script_len as usize)?;
-        offset = new_offset;
-
-        let (sequence, new_offset) = read_u32_le(raw_bytes, offset)?;
-        offset = new_offset;
-
-        inputs.push(ParsedInput {
-            txid,
-            vout,
-            script_sig,
-            sequence,
-            witness: Vec::new(),
-        });
-    }
-
-    // Output count
-    let (output_count, new_offset) = read_varint(raw_bytes, offset)?;
-    offset = new_offset;
-
-    // Parse outputs
-    let mut outputs = Vec::with_capacity(output_count as usize);
-    for _ in 0..output_count {
-        let (value, new_offset) = read_u64_le(raw_bytes, offset)?;
-        offset = new_offset;
-
-        let (script_len, new_offset) = read_varint(raw_bytes, offset)?;
-        offset = new_offset;
-
-        let (script_pubkey, new_offset) = read_bytes(raw_bytes, offset, script_len as usize)?;
-        offset = new_offset;
-
-        outputs.push(ParsedOutput {
-            value,
-            script_pubkey,
-        });
-    }
-
-    // Parse witness data if SegWit
-    if is_segwit {
-        for input in inputs.iter_mut() {
-            let (item_count, new_offset) = read_varint(raw_bytes, offset)?;
-            offset = new_offset;
-
-            let mut witness_items = Vec::with_capacity(item_count as usize);
-            for _ in 0..item_count {
-                let (item_len, new_offset) = read_varint(raw_bytes, offset)?;
-                offset = new_offset;
-
-                let (item_data, new_offset) =
-                    read_bytes(raw_bytes, offset, item_len as usize)?;
-                offset = new_offset;
-
-                witness_items.push(item_data);
+    let inputs: Vec<ParsedInput> = tx
+        .input
+        .iter()
+        .map(|inp| {
+            let txid_bytes = inp.previous_output.txid.to_byte_array();  // Hash trait now in scope
+            ParsedInput {
+                txid: txid_bytes,
+                vout: inp.previous_output.vout,
+                script_sig: inp.script_sig.to_bytes(),
+                sequence: inp.sequence.0,
+                witness: inp.witness.iter().map(|w| w.to_vec()).collect(),
             }
-            input.witness = witness_items;
-        }
-    }
+        })
+        .collect();
 
-    // Locktime (4 bytes)
-    let (locktime, new_offset) = read_u32_le(raw_bytes, offset)?;
-    offset = new_offset;
+    let outputs: Vec<ParsedOutput> = tx
+        .output
+        .iter()
+        .map(|out| ParsedOutput {
+            value: out.value.to_sat(),
+            script_pubkey: out.script_pubkey.to_bytes(),
+        })
+        .collect();
 
-    if offset != raw_bytes.len() {
-        return Err(format!(
-            "Unexpected trailing bytes: parsed {} of {} bytes",
-            offset,
-            raw_bytes.len()
-        ));
-    }
+    let version = tx.version.0;
+    let locktime = tx.lock_time.to_consensus_u32();
 
-    // Build non-witness serialization for txid computation
+    // Build non-witness serialization (for txid computation)
     let non_witness_bytes = build_non_witness_serialization(version, &inputs, &outputs, locktime);
     let non_witness_byte_count = non_witness_bytes.len();
-
-    // Witness byte count = total - non_witness
-    // For segwit: marker(1) + flag(1) + all witness stack data
     let witness_byte_count = if is_segwit {
         raw_bytes.len() - non_witness_byte_count
     } else {
@@ -233,6 +112,20 @@ pub fn parse_transaction(raw_bytes: &[u8]) -> Result<ParsedTx, String> {
         witness_byte_count,
         non_witness_byte_count,
     })
+}
+
+/// Parse a transaction from a stream (block bytes), advancing the cursor.
+/// Returns the ParsedTx and the number of bytes consumed.
+pub fn parse_transaction_from_stream(data: &[u8], offset: usize) -> Result<(ParsedTx, usize), String> {
+    let mut cursor = Cursor::new(&data[offset..]);
+    let tx = bitcoin::Transaction::consensus_decode(&mut cursor)
+        .map_err(|e| format!("Failed to decode transaction from stream: {}", e))?;
+
+    let bytes_consumed = cursor.position() as usize;
+    let raw_bytes = &data[offset..offset + bytes_consumed];
+
+    let parsed = btc_tx_to_parsed(&tx, raw_bytes)?;
+    Ok((parsed, bytes_consumed))
 }
 
 /// Build the non-witness serialization (used for txid computation).

@@ -33,7 +33,7 @@ pub fn parse_block_file(
     let block_payloads = extract_top_k_framed_records(&blk_decoded, 10)?;
     let undo_payloads = extract_top_k_rev_records(&rev_decoded, 50)?;
 
-    for (i, block_bytes) in block_payloads.iter().enumerate() {
+    for (_i, block_bytes) in block_payloads.iter().enumerate() {
         // Peek at block's tx count (offset 80 is header, then varint tx_count)
         if block_bytes.len() < 81 { continue; }
         let (tx_count, _) = match parser::read_varint(block_bytes, 80) {
@@ -59,8 +59,6 @@ pub fn parse_block_file(
         }
     }
 
-    // Fallback: if no match found, try the very first block with first undo (might fail)
-    // But error report is better than nothing if we really failed scan.
     Err(ErrorReport::new("INVALID_BLOCK", "No matching block/undo pair found in scan"))
 }
 
@@ -118,7 +116,7 @@ fn parse_single_block(
     let header_bytes = &block_bytes[0..80];
     let block_header = parse_block_header(header_bytes)?;
 
-    // Parse transactions
+    // Parse transactions using rust-bitcoin's consensus deserialization
     let mut offset = 80;
     let (tx_count, new_offset) = parser::read_varint(block_bytes, offset)
         .map_err(|e| ErrorReport::new("INVALID_BLOCK", &e))?;
@@ -128,7 +126,11 @@ fn parse_single_block(
     let mut raw_txids: Vec<Vec<u8>> = Vec::new();
 
     for _ in 0..tx_count {
-        let parsed = parse_tx_from_block(block_bytes, &mut offset)?;
+        // Use rust-bitcoin stream parsing instead of manual offset tracking
+        let (parsed, bytes_consumed) = parser::parse_transaction_from_stream(block_bytes, offset)
+            .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
+        offset += bytes_consumed;
+
         let txid_hash = hash::double_sha256(&parsed.non_witness_bytes);
         raw_txids.push(txid_hash.to_vec());
         parsed_txs.push(parsed);
@@ -136,8 +138,8 @@ fn parse_single_block(
 
     // Compute merkle root and verify
     let computed_merkle = hash::compute_merkle_root(&raw_txids);
- let header_merkle_raw = &block_bytes[36..68]; // raw internal-order bytes from header
-let merkle_root_valid = computed_merkle.as_slice() == header_merkle_raw;
+    let header_merkle_raw = &block_bytes[36..68]; // raw internal-order bytes from header
+    let merkle_root_valid = computed_merkle.as_slice() == header_merkle_raw;
 
     // Parse undo data for prevouts
     let undo_prevouts = parse_undo_record(undo_bytes, &parsed_txs)?;
@@ -186,16 +188,16 @@ let merkle_root_valid = computed_merkle.as_slice() == header_merkle_raw;
                 )
             } else {
                let tx_undo = undo_prevouts.get(tx_idx - 1).ok_or_else(|| {
-    ErrorReport::new("INVALID_UNDO", &format!(
-        "No undo entry for tx_idx {}", tx_idx
-    ))
-})?;
-let prevout = tx_undo.get(in_idx).ok_or_else(|| {
-    ErrorReport::new("INVALID_UNDO", &format!(
-        "No undo prevout for tx_idx={} in_idx={} (undo has {} entries)",
-        tx_idx, in_idx, tx_undo.len()
-    ))
-})?;
+                    ErrorReport::new("INVALID_UNDO", &format!(
+                        "No undo entry for tx_idx {}", tx_idx
+                    ))
+                })?;
+                let prevout = tx_undo.get(in_idx).ok_or_else(|| {
+                    ErrorReport::new("INVALID_UNDO", &format!(
+                        "No undo prevout for tx_idx={} in_idx={} (undo has {} entries)",
+                        tx_idx, in_idx, tx_undo.len()
+                    ))
+                })?;
                 total_input_sats += prevout.0;
                 let prevout_script = &prevout.1;
                 let ptype = script::classify_input_script(
@@ -307,7 +309,7 @@ let prevout = tx_undo.get(in_idx).ok_or_else(|| {
         }
 
         let segwit_savings = if parsed.is_segwit {
-let weight_if_legacy = (non_witness + witness) * 4;
+            let weight_if_legacy = (non_witness + witness) * 4;
             let savings_pct = if weight_if_legacy > 0 {
                 ((weight_if_legacy as f64 - weight as f64) / weight_if_legacy as f64) * 100.0
             } else {
@@ -420,94 +422,6 @@ fn parse_block_header(header: &[u8]) -> Result<BlockHeader, ErrorReport> {
         nonce,
         block_hash,
     })
-}
-
-/// Parse a transaction from within a block's bytes, advancing the offset.
-fn parse_tx_from_block(block_bytes: &[u8], offset: &mut usize) -> Result<ParsedTx, ErrorReport> {
-    let start = *offset;
-
-    if *offset + 4 > block_bytes.len() {
-        return Err(ErrorReport::new("INVALID_TX", "Transaction truncated at version"));
-    }
-
-    // Version
-    *offset += 4;
-
-    // Check segwit
-    let is_segwit = *offset + 2 <= block_bytes.len()
-        && block_bytes[*offset] == 0x00
-        && block_bytes[*offset + 1] == 0x01;
-
-    if is_segwit {
-        *offset += 2;
-    }
-
-    // Input count
-    let (input_count, new_offset) = parser::read_varint(block_bytes, *offset)
-        .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-    *offset = new_offset;
-
-    // Skip inputs
-    for _ in 0..input_count {
-        if *offset + 36 > block_bytes.len() {
-            return Err(ErrorReport::new("INVALID_TX", "Input truncated"));
-        }
-        *offset += 36; // txid (32) + vout (4)
-        let (script_len, new_offset) = parser::read_varint(block_bytes, *offset)
-            .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-        *offset = new_offset;
-        if *offset + script_len as usize + 4 > block_bytes.len() {
-            return Err(ErrorReport::new("INVALID_TX", "Input scriptSig/sequence truncated"));
-        }
-        *offset += script_len as usize + 4; // script + sequence
-    }
-
-    // Output count
-    let (output_count, new_offset) = parser::read_varint(block_bytes, *offset)
-        .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-    *offset = new_offset;
-
-    // Skip outputs
-    for _ in 0..output_count {
-        if *offset + 8 > block_bytes.len() {
-            return Err(ErrorReport::new("INVALID_TX", "Output truncated"));
-        }
-        *offset += 8; // value
-        let (script_len, new_offset) = parser::read_varint(block_bytes, *offset)
-            .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-        *offset = new_offset;
-        if *offset + script_len as usize > block_bytes.len() {
-            return Err(ErrorReport::new("INVALID_TX", "Output scriptPubKey truncated"));
-        }
-        *offset += script_len as usize;
-    }
-
-    // Skip witness if segwit
-    if is_segwit {
-        for _ in 0..input_count {
-            let (item_count, new_offset) = parser::read_varint(block_bytes, *offset)
-                .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-            *offset = new_offset;
-            for _ in 0..item_count {
-                let (item_len, new_offset) = parser::read_varint(block_bytes, *offset)
-                    .map_err(|e| ErrorReport::new("INVALID_TX", &e))?;
-                *offset = new_offset;
-                if *offset + item_len as usize > block_bytes.len() {
-                    return Err(ErrorReport::new("INVALID_TX", "Witness item truncated"));
-                }
-                *offset += item_len as usize;
-            }
-        }
-    }
-
-    // Locktime
-    if *offset + 4 > block_bytes.len() {
-        return Err(ErrorReport::new("INVALID_TX", "Locktime truncated"));
-    }
-    *offset += 4;
-
-    let tx_bytes = &block_bytes[start..*offset];
-    parser::parse_transaction(tx_bytes).map_err(|e| ErrorReport::new("INVALID_TX", &e))
 }
 
 /// Decode BIP34 block height from coinbase scriptSig.

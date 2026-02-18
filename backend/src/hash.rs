@@ -1,24 +1,15 @@
-use sha2::{Digest, Sha256};
-use ripemd::Ripemd160;
+use bitcoin::hashes::{sha256d, hash160, Hash};
 
 use crate::types::ParsedTx;
 
-/// Compute double SHA-256
+/// Compute double SHA-256 using bitcoin::hashes
 pub fn double_sha256(data: &[u8]) -> [u8; 32] {
-    let first = Sha256::digest(data);
-    let second = Sha256::digest(&first);
-    let mut result = [0u8; 32];
-    result.copy_from_slice(&second);
-    result
+    sha256d::Hash::hash(data).to_byte_array()
 }
 
-/// SHA-256 followed by RIPEMD-160 (Hash160)
+/// SHA-256 followed by RIPEMD-160 (Hash160) using bitcoin::hashes
 pub fn hash160(data: &[u8]) -> [u8; 20] {
-    let sha = Sha256::digest(data);
-    let ripe = Ripemd160::digest(&sha);
-    let mut result = [0u8; 20];
-    result.copy_from_slice(&ripe);
-    result
+    hash160::Hash::hash(data).to_byte_array()
 }
 
 /// Compute txid from a parsed transaction (non-witness serialization, double SHA256, reversed).
@@ -38,7 +29,7 @@ pub fn compute_wtxid(tx: &ParsedTx) -> Option<String> {
     let hash = double_sha256(&tx.raw_bytes);
     let mut reversed = hash;
     reversed.reverse();
-    hex::encode(reversed).into()
+    Some(hex::encode(reversed))
 }
 
 /// Compute merkle root from a list of txids (in internal byte order, i.e. NOT reversed).
