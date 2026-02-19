@@ -189,3 +189,41 @@ pub fn parse_transaction_hex(hex_str: &str) -> Result<ParsedTx, String> {
     let bytes = hex::decode(hex_str).map_err(|e| format!("Invalid hex: {}", e))?;
     parse_transaction(&bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_read_varint() {
+        // 1 byte
+        assert_eq!(read_varint(&[0x00], 0).unwrap(), (0, 1));
+        assert_eq!(read_varint(&[0xFC], 0).unwrap(), (0xFC, 1));
+        
+        // 3 bytes (0xFD)
+        assert_eq!(read_varint(&[0xFD, 0xFF, 0x00], 0).unwrap(), (0x00FF, 3));
+        
+        // 5 bytes (0xFE)
+        assert_eq!(read_varint(&[0xFE, 0xFF, 0xFF, 0x00, 0x00], 0).unwrap(), (0x0000FFFF, 5));
+        
+        // 9 bytes (0xFF)
+        assert_eq!(read_varint(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00], 0).unwrap(), (0x00000000FFFFFFFF, 9));
+        
+        // Error: truncated
+        assert!(read_varint(&[0xFD, 0x00], 0).is_err());
+    }
+
+    #[test]
+    fn test_parse_transaction_simple() {
+        // Simple P2PKH tx hex (from valid fixture)
+        // 01000000 01 <prevout> <scriptSig> <seq> 01 <value> <scriptPubKey> <locktime>
+        // Minimal construction
+        let raw_tx_hex = "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff0704ffff001d0104ffffffff0100f2052a0100000043410496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858eeac00000000";
+        let parsed = parse_transaction_hex(raw_tx_hex).unwrap();
+        
+        assert_eq!(parsed.version, 1);
+        assert_eq!(parsed.inputs.len(), 1);
+        assert_eq!(parsed.outputs.len(), 1);
+        assert_eq!(parsed.locktime, 0);
+    }
+}

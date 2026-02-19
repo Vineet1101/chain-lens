@@ -473,3 +473,76 @@ pub fn decode_op_return(script: &[u8]) -> OpReturnDecoded {
         protocol,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_classify_output_script() {
+        // P2PKH: 76 a9 14 <20-byte-hash> 88 ac
+        let p2pkh = hex::decode("76a91489abcdef0123456789abcdef0123456789abcdef88ac").unwrap();
+        assert_eq!(classify_output_script(&p2pkh), "p2pkh");
+
+        // P2SH: a9 14 <20-byte-hash> 87
+        let p2sh = hex::decode("a91489abcdef0123456789abcdef0123456789abcdef87").unwrap();
+        assert_eq!(classify_output_script(&p2sh), "p2sh");
+
+        // P2WPKH: 00 14 <20-byte-hash>
+        let p2wpkh = hex::decode("001489abcdef0123456789abcdef0123456789abcdef").unwrap();
+        assert_eq!(classify_output_script(&p2wpkh), "p2wpkh");
+
+        // OP_RETURN: 6a ...
+        let op_return = hex::decode("6a04deadbeef").unwrap();
+        assert_eq!(classify_output_script(&op_return), "op_return");
+    }
+
+    #[test]
+    fn test_classify_input_script() {
+        // P2TR Keypath: 1 witness item, 64 bytes
+        let witness_keypath = vec![vec![0u8; 64]];
+        // Need a valid P2TR prevout script (OP_1 <32-byte-pubkey>) => 0x51 0x20 <32 bytes>
+        let mut p2tr_prevout = vec![0x51, 0x20];
+        p2tr_prevout.extend_from_slice(&[0x00; 32]);
+        assert_eq!(classify_input_script(&[], &witness_keypath, &p2tr_prevout), "p2tr_keypath");
+
+        // P2SH-P2WPKH: scriptSig PUSH <00 14 <20-bytes>>
+        // 0x16 (22 bytes) 0x00 0x14 <20 bytes>
+        let mut script_sig = vec![0x16, 0x00, 0x14];
+        script_sig.extend_from_slice(&[0x11; 20]);
+        assert_eq!(classify_input_script(&script_sig, &[], &[]), "p2sh-p2wpkh"); // again, prevout not strictly checked in classify_input_script match arm fallback
+        
+        // However, classify_input_script looks at prevout_type first.
+        // If we pass an empty prevout, it classifies as "unknown", defaulting to the witness length check or nested check?
+        // Actually, looking at implementation:
+        // match prevout_type { ... }
+        // We need to mock prevout to be p2sh for the p2sh-p2wpkh check to trigger.
+        let p2sh_prevout = hex::decode("a91489abcdef0123456789abcdef0123456789abcdef87").unwrap();
+        assert_eq!(classify_input_script(&script_sig, &[], &p2sh_prevout), "p2sh-p2wpkh");
+    }
+
+    #[test]
+    fn test_decode_op_return() {
+        // Omni: 6a 14 6f6d6e69...
+        let script = hex::decode("6a056f6d6e6900").unwrap();
+        let decoded = decode_op_return(&script);
+        assert_eq!(decoded.protocol, "omni");
+        assert_eq!(decoded.data_hex, "6f6d6e6900");
+
+        // Unknown
+        let script_u = hex::decode("6a04deadbeef").unwrap();
+        let decoded_u = decode_op_return(&script_u);
+        assert_eq!(decoded_u.protocol, "unknown");
+        assert_eq!(decoded_u.data_hex, "deadbeef");
+    }
+
+    #[test]
+    fn test_disassemble_script() {
+        let script = hex::decode("76a9").unwrap();
+        assert_eq!(disassemble_script(&script), "OP_DUP OP_HASH160");
+        
+        // Push bytes
+        let script_push = hex::decode("0105").unwrap();
+        assert_eq!(disassemble_script(&script_push), "OP_PUSHBYTES_1 05");
+    }
+}

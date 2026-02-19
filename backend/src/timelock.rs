@@ -55,3 +55,51 @@ pub fn decode_relative_timelock(sequence: u32) -> RelativeTimelock {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_rbf() {
+        // One input signals RBF (seq < 0xFFFFFFFE)
+        assert!(detect_rbf(&[0xFFFFFFFF, 0xFFFFFFFD]));
+        // No input signals RBF
+        assert!(!detect_rbf(&[0xFFFFFFFF, 0xFFFFFFFE]));
+        // Empty inputs
+        assert!(!detect_rbf(&[]));
+    }
+
+    #[test]
+    fn test_classify_locktime() {
+        assert_eq!(classify_locktime(0), ("none", 0));
+        assert_eq!(classify_locktime(100), ("block_height", 100));
+        assert_eq!(classify_locktime(499_999_999), ("block_height", 499_999_999));
+        assert_eq!(classify_locktime(500_000_000), ("unix_timestamp", 500_000_000));
+    }
+
+    #[test]
+    fn test_decode_relative_timelock() {
+        // Disabled (bit 31 set)
+        let rt = decode_relative_timelock(0x80000001);
+        assert!(!rt.enabled);
+
+        // Disabled (exact 0xFFFFFFFE/F)
+        let rt = decode_relative_timelock(0xFFFFFFFE);
+        assert!(!rt.enabled);
+
+        // Enabled Blocks (no type flag 22)
+        // Value = 5
+        let rt = decode_relative_timelock(0x00000005);
+        assert!(rt.enabled);
+        assert_eq!(rt.r#type.as_deref(), Some("blocks"));
+        assert_eq!(rt.value, Some(5));
+
+        // Enabled Time (type flag 22 set)
+        // Value = 5 * 512 = 2560
+        let rt = decode_relative_timelock(0x00400005);
+        assert!(rt.enabled);
+        assert_eq!(rt.r#type.as_deref(), Some("time"));
+        assert_eq!(rt.value, Some(2560));
+    }
+}

@@ -272,3 +272,25 @@ fn match_prevouts(
 
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_analyze_transaction_simple() {
+        // Mock fixture JSON (simplified)
+        // Correct raw_tx and prevouts needed
+        // For simplicity, we can reuse the integration test strategy or just basic structure if we had valid hexes.
+        // Since constructing a valid signed tx containing inputs/outputs is verbose in hex, 
+        // we will rely more on integration tests for full end-to-end.
+        // However, we can test failure modes easily.
+        
+        let invalid_json = "{ invalid_json }";
+        let result = analyze_transaction(invalid_json);
+        assert!(result.is_err());
+        // ErrorReport structure might be nested or have different fields.
+        // Based on compiler error: result.unwrap_err().error.code
+        assert_eq!(result.unwrap_err().error.code, "INVALID_FIXTURE");
+    }
+}

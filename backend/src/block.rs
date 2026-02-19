@@ -627,3 +627,37 @@ fn parse_undo_record(
 
     Ok(all_prevouts)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_xor_decode() {
+        let key = [0xFF];
+        let data = [0x00, 0x01, 0x02];
+        let decoded = xor_decode(&data, &key);
+        assert_eq!(decoded, vec![0xFF, 0xFE, 0xFD]);
+        
+        let empty_key = [];
+        let decoded_identity = xor_decode(&data, &empty_key);
+        assert_eq!(decoded_identity, data.to_vec());
+    }
+
+    #[test]
+    fn test_parse_block_header() {
+        // Construct valid 80-byte header
+        // ver(4) + prev(32) + merkle(32) + time(4) + bits(4) + nonce(4)
+        let mut header = Vec::new();
+        header.extend_from_slice(&1i32.to_le_bytes()); // ver
+        header.extend_from_slice(&[0u8; 32]); // prev
+        header.extend_from_slice(&[0u8; 32]); // merkle
+        header.extend_from_slice(&1234567890u32.to_le_bytes()); // time
+        header.extend_from_slice(&0x1d00ffffu32.to_le_bytes()); // bits
+        header.extend_from_slice(&0u32.to_le_bytes()); // nonce
+        
+        let parsed = parse_block_header(&header).unwrap();
+        assert_eq!(parsed.version, 1);
+        assert_eq!(parsed.timestamp, 1234567890);
+    }
+}

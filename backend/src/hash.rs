@@ -72,3 +72,29 @@ pub fn compute_merkle_root(txid_bytes: &[Vec<u8>]) -> [u8; 32] {
 
     current_level[0]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compute_merkle_root_single() {
+        let txid = vec![0x01; 32];
+        let root = compute_merkle_root(&[txid.clone()]);
+        // For a single tx, the root is the txid itself
+        assert_eq!(root.to_vec(), txid);
+    }
+
+    #[test]
+    fn test_compute_merkle_root_two() {
+        let tx1 = vec![0x01; 32];
+        let tx2 = vec![0x02; 32];
+        let root = compute_merkle_root(&[tx1.clone(), tx2.clone()]);
+        
+        let mut combined = tx1;
+        combined.extend_from_slice(&tx2);
+        let expected = double_sha256(&combined);
+        
+        assert_eq!(root, expected);
+    }
+}
