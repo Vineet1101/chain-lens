@@ -364,7 +364,7 @@ function renderFlowDiagram(tx) {
 
   const arrows = `
     <div class="flow-arrows">
-      ${tx.vin.map(() => '<div class="flow-arrow"></div>').join('')}
+      ${tx.vin.map(() => '<div class="flow-arrow"><div class="flow-arrow-track"></div></div>').join('')}
     </div>`;
 
   return `

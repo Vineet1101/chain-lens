@@ -103,6 +103,26 @@ body.light-mode::before {
     radial-gradient(ellipse 40% 30% at 10% 60%, rgba(219, 39, 119, 0.03), transparent);
 }
 
+/* ======= CUSTOM SCROLLBAR ======= */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
 /* ======= LAYOUT ======= */
 .app-container {
   max-width: 1400px;
@@ -126,6 +146,18 @@ header {
   gap: 12px;
 }
 
+@keyframes logoGlow {
+
+  0%,
+  100% {
+    box-shadow: 0 0 15px var(--accent-glow);
+  }
+
+  50% {
+    box-shadow: 0 0 35px var(--accent);
+  }
+}
+
 .logo-icon {
   width: 40px;
   height: 40px;
@@ -138,6 +170,7 @@ header {
   font-weight: 800;
   color: #fff;
   box-shadow: 0 0 20px rgba(129, 140, 248, 0.3);
+  animation: logoGlow 3s infinite alternate;
 }
 
 .logo h1 {
@@ -322,11 +355,30 @@ label {
   background: linear-gradient(135deg, var(--accent), #6366f1);
   color: #fff;
   box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3);
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transition: left 0.5s;
+  z-index: -1;
 }
 
 .btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(99, 102, 241, 0.4);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px rgba(99, 102, 241, 0.5);
+}
+
+.btn-primary:hover::after {
+  left: 100%;
 }
 
 .btn-primary:active {
@@ -478,12 +530,13 @@ label {
   padding: 20px;
   position: relative;
   overflow: hidden;
-  transition: all 0.3s;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .story-card:hover {
   border-color: var(--border-glow);
-  transform: translateY(-2px);
+  box-shadow: var(--shadow-glow);
+  transform: translateY(-5px) scale(1.02);
 }
 
 .story-card::before {
@@ -555,18 +608,28 @@ label {
 .flow-column {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 220px;
-  max-width: 300px;
+  gap: 16px;
+  min-width: 320px;
+  max-width: 440px;
+}
+
+.flow-column.outputs-column {
+  justify-content: space-between;
+}
+
+.outputs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .flow-column-header {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
-  margin-bottom: 8px;
+  margin-bottom: 12px;
   text-align: center;
 }
 
@@ -574,34 +637,54 @@ label {
   background: var(--bg-glass);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  padding: 12px;
-  transition: all 0.2s;
+  padding: 20px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  position: relative;
+  overflow: hidden;
+}
+
+.flow-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.3s;
 }
 
 .flow-item:hover {
   border-color: var(--border-glow);
   background: rgba(255, 255, 255, 0.04);
+  transform: translateX(5px);
+}
+
+.flow-item:hover::before {
+  transform: scaleY(1);
 }
 
 .flow-item .flow-label {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text-muted);
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 
 .flow-item .flow-value {
-  font-size: 14px;
+  font-size: 20px;
   font-weight: 600;
   font-family: var(--font-mono);
 }
 
 .flow-item .flow-addr {
-  font-size: 11px;
+  font-size: 13px;
   font-family: var(--font-mono);
   color: var(--text-secondary);
   word-break: break-all;
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 .flow-arrows {
@@ -611,44 +694,85 @@ label {
   justify-content: center;
   padding: 0 16px;
   min-width: 80px;
+  flex: 1;
 }
 
 .flow-arrow {
-  width: 60px;
-  height: 2px;
-  background: var(--accent);
+  width: 100px;
+  height: 4px;
+  background: var(--border-color);
   position: relative;
   margin: 12px 0;
-  opacity: 0.5;
+  border-radius: 2px;
+}
+
+@keyframes flowAnim {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.flow-arrow-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.flow-arrow-track::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: flowAnim 1.2s infinite linear;
 }
 
 .flow-arrow::after {
   content: '';
   position: absolute;
-  right: -4px;
-  top: -4px;
+  right: -8px;
+  top: -6px;
   width: 0;
   height: 0;
-  border-left: 8px solid var(--accent);
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
+  border-left: 12px solid var(--accent);
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
 }
 
 .fee-box {
   background: var(--orange-bg);
   border: 1px solid rgba(251, 146, 60, 0.2);
   border-radius: var(--radius-sm);
-  padding: 12px;
+  padding: 24px;
   text-align: center;
-  margin-top: 8px;
+  margin-top: 32px;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.fee-box:hover {
+  transform: scale(1.02);
+  border-color: var(--orange);
+  box-shadow: 0 8px 24px rgba(251, 146, 60, 0.15);
 }
 
 .fee-box .flow-label {
   color: var(--orange);
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
 }
 
 .fee-box .flow-value {
   color: var(--orange);
+  font-size: 24px;
+  font-weight: 700;
 }
 
 /* ======= BADGES ======= */
@@ -714,34 +838,74 @@ label {
 /* ======= STATS GRID ======= */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 32px;
 }
 
 .stat-item {
   background: var(--bg-glass);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  padding: 14px;
+  padding: 16px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.stat-item:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-glow);
+  box-shadow: 0 6px 16px rgba(129, 140, 248, 0.1);
+}
+
+.stat-item.full-width {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(145deg, var(--bg-glass), rgba(129, 140, 248, 0.05));
+  border-color: rgba(129, 140, 248, 0.2);
+}
+
+@media (min-width: 768px) {
+  .stat-item.full-width {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .stat-item.full-width .stat-label {
+    margin-bottom: 0;
+    flex-shrink: 0;
+  }
+
+  .stat-item.full-width .stat-value {
+    text-align: right;
+  }
+}
+
+.highlight-hash {
+  font-size: 15px !important;
+  word-break: break-all;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
 }
 
 .stat-item .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .stat-item .stat-value {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   font-family: var(--font-mono);
 }
 
 .stat-item .stat-unit {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   font-weight: 400;
 }
@@ -762,6 +926,11 @@ label {
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 500;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.warning-item:hover {
+  transform: translateX(6px);
 }
 
 .warning-HIGH_FEE {
@@ -931,8 +1100,8 @@ label {
 .block-header-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
+  gap: 16px;
+  margin-bottom: 32px;
 }
 
 .tx-list {
