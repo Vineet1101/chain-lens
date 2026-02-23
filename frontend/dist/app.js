@@ -26,6 +26,41 @@ const TOOLTIPS = {
   savings: 'SegWit saves fees by giving a 75% discount to witness data. This shows how much heavier the transaction would be without the discount.',
 };
 
+// ---- OP Codes ----
+const OP_CODES = {
+  OP_0: 'Pushes an empty array of bytes onto the stack (evaluates to false).',
+  OP_1: 'Pushes the number 1 onto the stack (evaluates to true).',
+  OP_2: 'Pushes the number 2 onto the stack.',
+  OP_3: 'Pushes the number 3 onto the stack.',
+  OP_DUP: 'Duplicates the top item on the stack.',
+  OP_HASH160: 'Hashes the top item on the stack twice: first with SHA-256, then with RIPEMD-160.',
+  OP_EQUAL: 'Returns true if the top two items are exactly equal.',
+  OP_EQUALVERIFY: 'Returns true if the top two items are equal. If not, the script fails immediately.',
+  OP_CHECKSIG: 'Verifies the signature (top item) against the public key (second item). Returns true if valid.',
+  OP_CHECKSIGVERIFY: 'Verifies the signature and fails the script immediately if invalid.',
+  OP_CHECKMULTISIG: 'Verifies multiple signatures against a set of public keys (e.g., in a 2-of-3 multisig setup).',
+  OP_RETURN: 'Marks the transaction output as provably unspendable. Used to store arbitrary data on the blockchain.',
+  OP_IF: 'Executes the following statements if the top stack item is true.',
+  OP_ELSE: 'Executes statements if the preceding OP_IF condition was false.',
+  OP_ENDIF: 'Ends an OP_IF / OP_ELSE block.',
+  OP_DROP: 'Removes the top item from the stack.',
+  OP_TRUE: 'Pushes the number 1 onto the stack.',
+  OP_FALSE: 'Pushes an empty array onto the stack.'
+};
+
+// ---- Script Purposes ----
+const SCRIPT_PURPOSE = {
+  p2pkh: 'Pay-to-Public-Key-Hash: The classic Bitcoin transaction. Requires a signature and the public key that hashes to the address.',
+  p2sh: 'Pay-to-Script-Hash: Requires the spender to provide a script (the redeem script) that hashes to the address, plus signatures to satisfy that script.',
+  p2wpkh: 'Pay-to-Witness-Public-Key-Hash: Native SegWit version of P2PKH. Saves fees by moving signature data to the witness section.',
+  p2wsh: 'Pay-to-Witness-Script-Hash: Native SegWit version of P2SH (e.g., for multisig).',
+  'p2sh-p2wpkh': 'Nested SegWit: A P2WPKH script wrapped inside a P2SH address for backward compatibility with older wallets.',
+  'p2sh-p2wsh': 'Nested SegWit: A P2WSH script wrapped inside a P2SH address.',
+  p2tr: 'Pay-to-Taproot: The modern standard using Schnorr signatures. Can look like a simple payment but optionally hide complex smart contracts (Tapscript).',
+  op_return: 'Data Output: Provably unspendable. Used to anchor data (like messages or asset issuances) into the blockchain.',
+  unknown: 'Unknown/Non-standard: A script format that does not match standard templates.'
+};
+
 // ---- Theme Toggle ----
 const themeToggleBtn = document.getElementById('themeToggle');
 const themeIcon = document.getElementById('themeIcon');
@@ -233,10 +268,22 @@ function warningLabel(code) {
 // ---- Tooltip System ----
 const tooltipPopup = document.getElementById('tooltipPopup');
 document.addEventListener('mouseover', (e) => {
-  const trigger = e.target.closest('.tooltip-trigger');
+  const trigger = e.target.closest('.tooltip-trigger, .op-trigger');
   if (trigger) {
-    const key = trigger.dataset.tooltip;
-    const tip = TOOLTIPS[key] || key;
+    let tip = '';
+    if (trigger.classList.contains('op-trigger')) {
+      const op = trigger.textContent.trim();
+      if (op.startsWith('OP_PUSHBYTES_')) {
+        const bytes = op.split('_')[2];
+        tip = `Pushes the following ${bytes} bytes of data onto the stack.`;
+      } else {
+        tip = OP_CODES[op] || 'Bitcoin operation code.';
+      }
+    } else {
+      const key = trigger.dataset.tooltip;
+      tip = TOOLTIPS[key] || key;
+    }
+
     tooltipPopup.textContent = tip;
     const rect = trigger.getBoundingClientRect();
     tooltipPopup.style.left = rect.left + 'px';
@@ -245,7 +292,7 @@ document.addEventListener('mouseover', (e) => {
   }
 });
 document.addEventListener('mouseout', (e) => {
-  if (e.target.closest('.tooltip-trigger')) tooltipPopup.classList.remove('visible');
+  if (e.target.closest('.tooltip-trigger, .op-trigger')) tooltipPopup.classList.remove('visible');
 });
 
 // ====================================================================
@@ -476,7 +523,7 @@ function renderWitnessSection(tx) {
     if (v.witness && v.witness.length > 0) {
       items += `<div style="margin-bottom:12px"><strong>Input #${i}</strong> witness stack (${v.witness.length} items):`;
       v.witness.forEach((w, wi) => {
-        items += `<div style="margin-left:12px;font-size:11px;color:var(--text-secondary)">[${wi}] ${truncHex(w, 30) || '(empty)'}</div>`;
+        items += `<div style="margin-left:12px;font-size:13px;color:var(--text-secondary);line-height:1.4">[${wi}] ${truncHex(w, 30) || '(empty)'}</div>`;
       });
       items += '</div>';
     }
@@ -485,18 +532,38 @@ function renderWitnessSection(tx) {
   return `<h3 style="margin:24px 0 8px;font-size:14px">Witness Data</h3><div style="background:var(--bg-glass);padding:12px;border-radius:var(--radius-sm);border:1px solid var(--border-color)">${items}</div>`;
 }
 
+function formatScriptAsm(asm) {
+  if (!asm) return '(empty)';
+  return asm.split(' ').map(token => {
+    if (token.startsWith('OP_')) {
+      return `<span class="op-trigger" style="color:var(--cyan);cursor:help;border-bottom:1px dotted var(--cyan)">${token}</span>`;
+    }
+    return token;
+  }).join(' ');
+}
+
 function renderScriptAsmSection(tx) {
   let items = '';
   tx.vin.forEach((v, i) => {
     if (v.script_asm) {
-      items += `<div style="margin-bottom:6px"><strong>Input #${i} scriptSig:</strong> <span style="font-size:11px;color:var(--text-secondary)">${v.script_asm || '(empty)'}</span></div>`;
+      const purpose = SCRIPT_PURPOSE[v.script_type] || 'Input execution script.';
+      items += `<div style="margin-bottom:16px">
+        <strong>Input #${i} scriptSig:</strong> <span class="badge badge-${v.script_type}">${v.script_type}</span>
+        <div style="font-size:13px;color:var(--text-primary);margin:6px 0">${purpose}</div>
+        <div style="font-size:13px;color:var(--text-secondary);font-family:var(--font-mono);word-break:break-all;line-height:1.5">${formatScriptAsm(v.script_asm)}</div>
+      </div>`;
     }
   });
   tx.vout.forEach(v => {
-    items += `<div style="margin-bottom:6px"><strong>Output #${v.n} scriptPubKey:</strong> <span style="font-size:11px;color:var(--text-secondary)">${v.script_asm}</span></div>`;
+    const purpose = SCRIPT_PURPOSE[v.script_type] || 'Output locking script.';
+    items += `<div style="margin-bottom:16px">
+      <strong>Output #${v.n} scriptPubKey:</strong> <span class="badge badge-${v.script_type}">${v.script_type}</span>
+      <div style="font-size:13px;color:var(--text-primary);margin:6px 0">${purpose}</div>
+      <div style="font-size:13px;color:var(--text-secondary);font-family:var(--font-mono);word-break:break-all;line-height:1.5">${formatScriptAsm(v.script_asm)}</div>
+    </div>`;
   });
   if (!items) return '';
-  return `<h3 style="margin:24px 0 8px;font-size:14px">Script Disassembly</h3><div style="background:var(--bg-glass);padding:12px;border-radius:var(--radius-sm);border:1px solid var(--border-color);max-height:300px;overflow-y:auto">${items}</div>`;
+  return `<h3 style="margin:24px 0 8px;font-size:14px">Script Disassembly & Purpose</h3><div style="background:var(--bg-glass);padding:12px;border-radius:var(--radius-sm);border:1px solid var(--border-color);max-height:400px;overflow-y:auto">${items}</div>`;
 }
 
 function toggleDetails(btn) {
