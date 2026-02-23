@@ -153,6 +153,8 @@ pub struct ErrorReport {
 pub struct ErrorDetail {
     pub code: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 impl ErrorReport {
@@ -162,6 +164,18 @@ impl ErrorReport {
             error: ErrorDetail {
                 code: code.to_string(),
                 message: message.to_string(),
+                hint: None,
+            },
+        }
+    }
+
+    pub fn with_hint(code: &str, message: &str, hint: &str) -> Self {
+        Self {
+            ok: false,
+            error: ErrorDetail {
+                code: code.to_string(),
+                message: message.to_string(),
+                hint: Some(hint.to_string()),
             },
         }
     }

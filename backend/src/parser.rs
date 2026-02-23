@@ -55,7 +55,7 @@ pub fn read_varint(data: &[u8], offset: usize) -> Result<(u64, usize), String> {
 /// Parse a raw Bitcoin transaction from bytes using rust-bitcoin.
 pub fn parse_transaction(raw_bytes: &[u8]) -> Result<ParsedTx, String> {
     let tx: bitcoin::Transaction = consensus::deserialize(raw_bytes)
-        .map_err(|e| format!("Failed to parse transaction: {}", e))?;
+        .map_err(|e| format!("{}", e))?;
 
     btc_tx_to_parsed(&tx, raw_bytes)
 }

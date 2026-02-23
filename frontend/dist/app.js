@@ -92,9 +92,23 @@ function hideLoading() {
 }
 
 // ---- Error ----
-function showError(msg) {
+function showError(errOrMsg) {
   const banner = document.getElementById('errorBanner');
-  document.getElementById('errorMessage').textContent = msg;
+  const codeEl = document.getElementById('errorCode');
+  const msgEl = document.getElementById('errorMessage');
+  const hintEl = document.getElementById('errorHint');
+
+  if (typeof errOrMsg === 'object' && errOrMsg !== null) {
+    // Structured error from backend: { code, message, hint }
+    if (codeEl) { codeEl.textContent = errOrMsg.code || ''; codeEl.style.display = errOrMsg.code ? '' : 'none'; }
+    msgEl.textContent = errOrMsg.message || 'Analysis failed';
+    if (hintEl) { hintEl.textContent = errOrMsg.hint || ''; hintEl.style.display = errOrMsg.hint ? '' : 'none'; }
+  } else {
+    // Plain string fallback
+    if (codeEl) { codeEl.style.display = 'none'; }
+    msgEl.textContent = errOrMsg;
+    if (hintEl) { hintEl.style.display = 'none'; }
+  }
   banner.classList.add('active');
 }
 function hideError() {
@@ -112,7 +126,7 @@ async function analyzeFixture() {
     const data = await res.json();
     hideLoading();
     if (data.ok) { renderTransaction(data); }
-    else { showError(data.error?.message || 'Analysis failed'); }
+    else { showError(data.error || data.error?.message || 'Analysis failed'); }
   } catch (e) {
     hideLoading();
     showError('Request failed: ' + e.message);
@@ -133,7 +147,7 @@ async function analyzeRaw() {
     const data = await res.json();
     hideLoading();
     if (data.ok) { renderTransaction(data); }
-    else { showError(data.error?.message || 'Analysis failed'); }
+    else { showError(data.error || data.error?.message || 'Analysis failed'); }
   } catch (e) {
     hideLoading();
     showError('Invalid input: ' + e.message);
@@ -157,7 +171,7 @@ async function analyzeBlock() {
     const data = await res.json();
     hideLoading();
     if (Array.isArray(data) && data.length > 0 && data[0].ok) { renderBlock(data[0]); }
-    else if (data.ok === false) { showError(data.error?.message || 'Block analysis failed'); }
+    else if (data.ok === false) { showError(data.error || data.error?.message || 'Block analysis failed'); }
     else { showError('Unexpected response.'); }
   } catch (e) {
     hideLoading();
