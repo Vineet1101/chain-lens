@@ -141,6 +141,13 @@ fn parse_single_block(
     let header_merkle_raw = &block_bytes[36..68]; // raw internal-order bytes from header
     let merkle_root_valid = computed_merkle.as_slice() == header_merkle_raw;
 
+    if !merkle_root_valid {
+        return Err(ErrorReport::new(
+            "INVALID_MERKLE_ROOT",
+            "Computed merkle root does not match block header merkle root",
+        ));
+    }
+
     // Parse undo data for prevouts
     let undo_prevouts = parse_undo_record(undo_bytes, &parsed_txs)?;
 

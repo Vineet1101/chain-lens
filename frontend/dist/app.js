@@ -24,6 +24,26 @@ const TOOLTIPS = {
   p2tr: 'Pay-to-Taproot — the newest address type. Uses Schnorr signatures and can hide complex spending conditions. Starts with "bc1p" on mainnet.',
   dust: 'A dust output has such a tiny value that it costs more in fees to spend than it\'s worth. The standard dust limit is 546 satoshis.',
   savings: 'SegWit saves fees by giving a 75% discount to witness data. This shows how much heavier the transaction would be without the discount.',
+
+  // Block-specific tooltips
+  block_hash: 'The unique fingerprint of this block, computed by double-SHA256 hashing the 80-byte block header. Miners must find a hash below the target difficulty.',
+  prev_block_hash: 'The hash of the previous block in the chain. This links blocks together to form a chronological, tamper-proof chain — the "blockchain".',
+  merkle_root: 'A single hash that summarizes all transactions in the block. Built by pairing and hashing transaction IDs into a tree structure. If any transaction is changed, the merkle root will be completely different.',
+  merkle_valid: 'Indicates whether the merkle root in the header matches the one computed from the actual transactions. If invalid, the block data may be corrupted or tampered with.',
+  block_version: 'The block format version. Miners set version bits to signal support for protocol upgrades (soft forks). Version 1 was used in early Bitcoin.',
+  block_timestamp: 'The time the miner claims to have created the block, in Unix time (seconds since Jan 1, 1970). Must be within a certain range around the actual time.',
+  bits: 'A compact representation of the target difficulty. The block hash must be less than or equal to this target for the block to be valid. Lower target = harder mining.',
+  nonce: 'A 32-bit number that miners increment (try different values) to find a block hash below the target difficulty. Each guess produces a completely different hash.',
+  tx_count: 'The total number of transactions included in this block, including the coinbase (reward) transaction.',
+  total_fees: 'The sum of all transaction fees paid in this block. Fees = total inputs minus total outputs for each non-coinbase transaction. Miners collect these fees.',
+  total_weight: 'The total weight of all transactions in the block. Bitcoin limits each block to 4,000,000 weight units (4 MWU). This replaced the old 1 MB size limit.',
+  avg_fee_rate: 'The average fee rate across all transactions in this block, in satoshis per virtual byte (sat/vB). Higher fee-rate transactions get prioritized by miners.',
+  bip34_height: 'BIP34 requires the coinbase transaction to encode the block height in its input script. This prevents duplicate coinbase txids across different blocks.',
+  coinbase_output: 'The total satoshis the miner awarded themselves in the coinbase transaction. This includes the block subsidy (newly minted coins) plus all collected transaction fees.',
+  coinbase_script: 'The raw hex data in the coinbase input script. Miners can put arbitrary data here — for example, the famous "The Times 03/Jan/2009" message from the Genesis block.',
+  script_type_dist: 'A breakdown of the different script (address) types used in this block\'s outputs — like P2PKH, P2SH, P2WPKH, P2WSH, P2TR, etc. Shows adoption of newer formats.',
+  block_tx: 'Each row is one transaction included in this block. Click to expand and see its inputs, outputs, fee, and other details.',
+  coinbase_tx: 'The coinbase transaction is the first transaction in every block. It has no real inputs — instead, the miner creates new bitcoin (the block reward) plus collects all fees.',
 };
 
 // ---- OP Codes ----
@@ -590,30 +610,30 @@ function renderBlock(block) {
     <div class="card fade-in" style="margin-bottom:24px">
       <div class="card-header"><span class="icon">📦</span><h2>Block Overview</h2></div>
       <div class="block-header-grid">
-        <div class="stat-item"><div class="stat-label">Block Hash</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.block_hash}</div></div>
-        <div class="stat-item"><div class="stat-label">Previous Block</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.prev_block_hash}</div></div>
-        <div class="stat-item"><div class="stat-label">Merkle Root</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.merkle_root} ${h.merkle_root_valid ? '<span style="color:var(--green)">✓ Valid</span>' : '<span style="color:var(--red)">✗ Invalid</span>'}</div></div>
-        <div class="stat-item"><div class="stat-label">Version</div><div class="stat-value">${h.version}</div></div>
-        <div class="stat-item"><div class="stat-label">Timestamp</div><div class="stat-value" style="font-size:13px">${new Date(h.timestamp * 1000).toUTCString()}</div></div>
-        <div class="stat-item"><div class="stat-label">Bits</div><div class="stat-value" style="font-size:13px">${h.bits}</div></div>
-        <div class="stat-item"><div class="stat-label">Nonce</div><div class="stat-value">${formatNumber(h.nonce)}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('block_hash', 'Block Hash')}</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.block_hash}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('prev_block_hash', 'Previous Block')}</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.prev_block_hash}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('merkle_root', 'Merkle Root')}</div><div class="stat-value" style="font-size:10px;word-break:break-all">${h.merkle_root} ${h.merkle_root_valid ? '<span style="color:var(--green)">✓ ' + tt('merkle_valid', 'Valid') + '</span>' : '<span style="color:var(--red)">✗ ' + tt('merkle_valid', 'Invalid') + '</span>'}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('block_version', 'Version')}</div><div class="stat-value">${h.version}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('block_timestamp', 'Timestamp')}</div><div class="stat-value" style="font-size:13px">${new Date(h.timestamp * 1000).toUTCString()}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('bits', 'Bits')}</div><div class="stat-value" style="font-size:13px">${h.bits}</div></div>
+        <div class="stat-item"><div class="stat-label">${tt('nonce', 'Nonce')}</div><div class="stat-value">${formatNumber(h.nonce)}</div></div>
       </div>
     </div>`;
 
   // Block Stats
   c.innerHTML += `
     <div class="stats-grid fade-in" style="margin-bottom:24px">
-      <div class="stat-item"><div class="stat-label">Transaction Count</div><div class="stat-value">${formatNumber(block.tx_count)}</div></div>
-      <div class="stat-item"><div class="stat-label">Total Fees</div><div class="stat-value">${formatSats(st.total_fees_sats)}</div></div>
-      <div class="stat-item"><div class="stat-label">Total Weight</div><div class="stat-value">${formatNumber(st.total_weight)} <span class="stat-unit">WU</span></div></div>
-      <div class="stat-item"><div class="stat-label">Avg Fee Rate</div><div class="stat-value">${st.avg_fee_rate_sat_vb.toFixed(2)} <span class="stat-unit">sat/vB</span></div></div>
-      <div class="stat-item"><div class="stat-label">BIP34 Height</div><div class="stat-value">${formatNumber(cb.bip34_height)}</div></div>
-      <div class="stat-item"><div class="stat-label">Coinbase Output</div><div class="stat-value">${formatSats(cb.total_output_sats)}</div></div>
+      <div class="stat-item"><div class="stat-label">${tt('tx_count', 'Transaction Count')}</div><div class="stat-value">${formatNumber(block.tx_count)}</div></div>
+      <div class="stat-item"><div class="stat-label">${tt('total_fees', 'Total Fees')}</div><div class="stat-value">${formatSats(st.total_fees_sats)}</div></div>
+      <div class="stat-item"><div class="stat-label">${tt('total_weight', 'Total Weight')}</div><div class="stat-value">${formatNumber(st.total_weight)} <span class="stat-unit">WU</span></div></div>
+      <div class="stat-item"><div class="stat-label">${tt('avg_fee_rate', 'Avg Fee Rate')}</div><div class="stat-value">${st.avg_fee_rate_sat_vb.toFixed(2)} <span class="stat-unit">sat/vB</span></div></div>
+      <div class="stat-item"><div class="stat-label">${tt('bip34_height', 'BIP34 Height')}</div><div class="stat-value">${formatNumber(cb.bip34_height)}</div></div>
+      <div class="stat-item"><div class="stat-label">${tt('coinbase_output', 'Coinbase Output')}</div><div class="stat-value">${formatSats(cb.total_output_sats)}</div></div>
     </div>`;
 
   // Script Type Summary
   if (st.script_type_summary) {
-    let typeHtml = '<div class="card fade-in" style="margin-bottom:24px"><div class="card-header"><span class="icon">📋</span><h2>Script Type Distribution</h2></div><div class="type-summary">';
+    let typeHtml = '<div class="card fade-in" style="margin-bottom:24px"><div class="card-header"><span class="icon">📋</span><h2>' + tt('script_type_dist', 'Script Type Distribution') + '</h2></div><div class="type-summary">';
     const sorted = Object.entries(st.script_type_summary).sort(([, a], [, b]) => b - a);
     sorted.forEach(([type, count]) => {
       typeHtml += `<div class="type-summary-item">${scriptBadge(type)} <span class="count">${formatNumber(count)}</span></div>`;
@@ -624,7 +644,7 @@ function renderBlock(block) {
 
   // Transaction List
   if (block.transactions && block.transactions.length > 0) {
-    let txListHtml = '<div class="card fade-in"><div class="card-header"><span class="icon">📑</span><h2>Transactions (' + block.transactions.length + ')</h2></div><div class="tx-list">';
+    let txListHtml = '<div class="card fade-in"><div class="card-header"><span class="icon">📑</span><h2>' + tt('block_tx', 'Transactions') + ' (' + block.transactions.length + ')</h2></div><div class="tx-list">';
     block.transactions.forEach((tx, i) => {
       const isCoinbase = i === 0;
       txListHtml += `
@@ -632,7 +652,7 @@ function renderBlock(block) {
           <div class="tx-list-header" onclick="toggleBlockTx(${i})">
             <div class="tx-idx">${isCoinbase ? '₿' : i}</div>
             <div class="tx-id">${tx.txid}</div>
-            ${!isCoinbase ? `<div class="tx-fee">${formatSats(tx.fee_sats)}</div>` : '<div class="tx-fee" style="color:var(--yellow)">Coinbase</div>'}
+            ${!isCoinbase ? `<div class="tx-fee">${formatSats(tx.fee_sats)}</div>` : '<div class="tx-fee" style="color:var(--yellow)">' + tt('coinbase_tx', 'Coinbase') + '</div>'}
             <div class="expand-icon">▼</div>
           </div>
           <div class="tx-list-body" id="block-tx-body-${i}"></div>
@@ -660,12 +680,12 @@ function toggleBlockTx(idx) {
 
 function renderMiniTx(tx) {
   let html = '<div class="stats-grid" style="margin-bottom:12px">';
-  html += `<div class="stat-item"><div class="stat-label">Fee</div><div class="stat-value">${formatSats(tx.fee_sats)}</div></div>`;
-  html += `<div class="stat-item"><div class="stat-label">Fee Rate</div><div class="stat-value">${tx.fee_rate_sat_vb.toFixed(2)} sat/vB</div></div>`;
-  html += `<div class="stat-item"><div class="stat-label">Weight</div><div class="stat-value">${formatNumber(tx.weight)} WU</div></div>`;
-  html += `<div class="stat-item"><div class="stat-label">Inputs</div><div class="stat-value">${tx.vin.length}</div></div>`;
-  html += `<div class="stat-item"><div class="stat-label">Outputs</div><div class="stat-value">${tx.vout.length}</div></div>`;
-  html += `<div class="stat-item"><div class="stat-label">SegWit</div><div class="stat-value">${tx.segwit ? 'Yes' : 'No'}</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('fee', 'Fee')}</div><div class="stat-value">${formatSats(tx.fee_sats)}</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('fee_rate', 'Fee Rate')}</div><div class="stat-value">${tx.fee_rate_sat_vb.toFixed(2)} sat/vB</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('weight', 'Weight')}</div><div class="stat-value">${formatNumber(tx.weight)} WU</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('input', 'Inputs')}</div><div class="stat-value">${tx.vin.length}</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('output', 'Outputs')}</div><div class="stat-value">${tx.vout.length}</div></div>`;
+  html += `<div class="stat-item"><div class="stat-label">${tt('segwit', 'SegWit')}</div><div class="stat-value">${tx.segwit ? 'Yes' : 'No'}</div></div>`;
   html += '</div>';
 
   // Mini flow
